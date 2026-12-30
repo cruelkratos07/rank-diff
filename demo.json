@@ -1,0 +1,5 @@
+[
+  {"query":"track parcel","relevant":["tracking"],"before":["tracking","faq"],"after":["faq","tracking"]},
+  {"query":"replace item","relevant":["returns","exchange"],"before":["faq","returns"],"after":["exchange","returns"]},
+  {"query":"edit address","relevant":["address"],"before":[],"after":["address"]}
+]

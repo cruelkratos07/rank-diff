@@ -1,0 +1,56 @@
+"""Compare two search rankings against binary relevance judgments."""
+import argparse
+import json
+from statistics import mean
+
+
+def scores(results, relevant, k):
+    hits = [i for i, doc in enumerate(results[:k], 1) if doc in relevant]
+    return len(hits) / len(relevant), 1 / hits[0] if hits else 0.0
+
+
+def compare(rows, k):
+    if type(k) is not int or k < 1:
+        raise ValueError("k must be a positive integer")
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("expected a nonempty array of queries")
+    queries = {}
+    for index, row in enumerate(rows, 1):
+        if not isinstance(row, dict) or set(row) != {"query", "relevant", "before", "after"}:
+            raise ValueError(f"row {index}: expected query, relevant, before and after")
+        query = row["query"]
+        if not isinstance(query, str) or not query.strip() or query in queries:
+            raise ValueError(f"row {index}: missing or repeated query")
+        for key in ("relevant", "before", "after"):
+            docs = row[key]
+            if (not isinstance(docs, list)
+                    or any(not isinstance(d, str) or not d.strip() for d in docs)
+                    or len(set(docs)) != len(docs)):
+                raise ValueError(f"row {index}: {key} must contain unique nonblank IDs")
+        relevant = set(row["relevant"])
+        if not relevant:
+            raise ValueError(f"row {index}: no relevant documents")
+        queries[query] = {side: scores(row[side], relevant, k) for side in ("before", "after")}
+
+    report = {"k": k, "queries": len(queries)}
+    for i, metric in enumerate(("recall", "mrr")):
+        report[metric] = {
+            side: mean(pair[side][i] for pair in queries.values())
+            for side in ("before", "after")
+        }
+        report[metric]["regressions"] = [
+            q for q, pair in queries.items() if pair["after"][i] < pair["before"][i]
+        ]
+    return report
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("file", type=argparse.FileType("r", encoding="utf-8"))
+    parser.add_argument("-k", type=int, default=5)
+    args = parser.parse_args()
+    try:
+        with args.file:
+            print(json.dumps(compare(json.load(args.file), args.k), indent=2))
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc))
